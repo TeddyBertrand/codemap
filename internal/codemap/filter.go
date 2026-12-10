@@ -49,6 +49,16 @@ func parseIgnore(content []byte) ignoreRules {
 	return r
 }
 
+// ignoreRulesOf returns the rules of the .codemapignore among files, or none.
+func ignoreRulesOf(files []File) ignoreRules {
+	for _, f := range files {
+		if f.Path == IgnoreFile {
+			return parseIgnore(f.Content)
+		}
+	}
+	return ignoreRules{}
+}
+
 // matches reports whether p is excluded by any rule.
 func (r ignoreRules) matches(p string) bool {
 	for _, pat := range r.patterns {
