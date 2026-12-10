@@ -114,11 +114,11 @@ func TestStagedFilesFollowsStagedChanges(t *testing.T) {
 }
 
 // TestStagedFilesUnusualNames checks paths with spaces, quotes, a backslash, unicode and a newline, which
-// plain `git ls-files` would quote or split.
+// plain `git ls-files` would quote or split. Windows cannot create the quote, backslash and newline names.
 func TestStagedFilesUnusualNames(t *testing.T) {
-	names := []string{"with space.txt", "dir with space/in side.txt", `quo"te.txt`, "uni-é-日本.txt", "back`tick.txt", "-dash.txt"}
+	names := []string{"with space.txt", "dir with space/in side.txt", "uni-é-日本.txt", "back`tick.txt", "-dash.txt"}
 	if runtime.GOOS != "windows" {
-		names = append(names, "new\nline.txt", `back\slash.txt`)
+		names = append(names, "new\nline.txt", `back\slash.txt`, `quo"te.txt`)
 	}
 	dir := newRepo(t)
 	for _, n := range names {
