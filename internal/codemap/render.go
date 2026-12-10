@@ -34,12 +34,7 @@ type line struct {
 // sorted by path, so the same input always gives the same bytes. Exclusions come from .codemapignore among
 // files. runCmd is the command named in the header as the way to regenerate the map.
 func Build(files []File, runCmd string) []byte {
-	var rules ignoreRules
-	for _, f := range files {
-		if f.Path == IgnoreFile {
-			rules = parseIgnore(f.Content)
-		}
-	}
+	rules := ignoreRulesOf(files)
 	groups := map[string][]line{}
 	for _, f := range files {
 		if skip(f, rules) {

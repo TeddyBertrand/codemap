@@ -1,6 +1,7 @@
 package codemap
 
 import (
+	"bytes"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -65,27 +66,53 @@ var licenseStarts = []string{"copyright", "spdx-license-identifier", "licensed u
 
 // Describe returns a one-line description of a file, or "" when it has none. Markdown gives its first heading.
 // Other known types give the first sentence of the leading comment; Go files without one list the names they
-// define (or the tests they hold). Nothing is guessed: a file with no such text gets no description.
+// define (or the tests they hold). A script with no known extension is read as a `#` comment file when it
+// opens with a shebang. Nothing is guessed: a file with no such text gets no description.
 func Describe(p string, content []byte) string {
+	if d, _ := sourceDescription(p, content); d != "" {
+		return truncate(d)
+	}
 	base := path.Base(p)
-	ext := strings.ToLower(path.Ext(base))
-	if ext == ".md" {
-		return markdownHeading(content)
-	}
-	st, ok := stylesByName[base]
-	if !ok {
-		st, ok = stylesByExt[ext]
-	}
-	if !ok {
-		return ""
-	}
-	if d := leadingComment(content, st); d != "" {
-		return d
-	}
-	if ext == ".go" {
+	if strings.ToLower(path.Ext(base)) == ".go" {
 		return goDefines(content, strings.HasSuffix(base, "_test.go"))
 	}
 	return ""
+}
+
+// sourceDescription returns the text the author wrote, uncut: the first Markdown heading or the first
+// sentence of the leading comment. known says whether the file type has a syntax to read, so "" with known
+// true means the author left the description out.
+func sourceDescription(p string, content []byte) (desc string, known bool) {
+	base := path.Base(p)
+	ext := strings.ToLower(path.Ext(base))
+	if ext == ".md" {
+		return markdownHeading(content), true
+	}
+	st, ok := commentStyle(base, ext, content)
+	if !ok {
+		return "", false
+	}
+	return leadingComment(content, st), true
+}
+
+// commentStyle picks the comment syntax of a file from its name, its extension or, for a file with neither,
+// a shebang line.
+func commentStyle(base, ext string, content []byte) (style, bool) {
+	if st, ok := stylesByName[base]; ok {
+		return st, true
+	}
+	if st, ok := stylesByExt[ext]; ok {
+		return st, true
+	}
+	if hasShebang(content) {
+		return hashStyle, true
+	}
+	return style{}, false
+}
+
+// hasShebang reports whether content is a text script opening with `#!`.
+func hasShebang(content []byte) bool {
+	return bytes.HasPrefix(content, []byte("#!")) && !isBinary(content)
 }
 
 // leadingComment returns the first sentence of the comment block that opens the file, after blank lines,
@@ -194,7 +221,7 @@ func sentenceOf(text []string) string {
 }
 
 // firstSentence cuts s after the first dot that ends a sentence (followed by a space or the end, and not an
-// abbreviation such as "e.g."), then caps the length.
+// abbreviation such as "e.g.").
 func firstSentence(s string) string {
 	s = strings.Join(strings.Fields(s), " ")
 	for i := 0; i < len(s); i++ {
@@ -207,7 +234,7 @@ func firstSentence(s string) string {
 		s = s[:i+1]
 		break
 	}
-	return truncate(s)
+	return s
 }
 
 // lastWord returns the text after the last space in s.
@@ -249,7 +276,7 @@ func markdownHeading(content []byte) string {
 		if hashes > maxHeadingLevel || !strings.HasPrefix(rest, " ") {
 			continue
 		}
-		return truncate(strings.TrimSpace(strings.TrimRight(strings.TrimSpace(rest), "#")))
+		return strings.TrimSpace(strings.TrimRight(strings.TrimSpace(rest), "#"))
 	}
 	return ""
 }

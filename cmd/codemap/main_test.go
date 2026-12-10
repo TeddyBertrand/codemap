@@ -215,3 +215,54 @@ func TestBadFlag(t *testing.T) {
 		t.Errorf("code = %d", code)
 	}
 }
+
+// TestRequireFailsAndWritesNothing checks that a staged file without a description makes -require exit 1,
+// name the file and leave CODEMAP.md alone.
+func TestRequireFailsAndWritesNothing(t *testing.T) {
+	dir := newRepo(t)
+	put(t, dir, "bad.go", "package b\n\nfunc Run() {}\n")
+	git(t, dir, "add", "bad.go")
+	code, errOut := invoke(dir, "-require")
+	if code != exitDrift {
+		t.Fatalf("code = %d, want %d", code, exitDrift)
+	}
+	if want := "bad.go: no leading comment; add one line saying what this file is for"; !strings.Contains(errOut, want) {
+		t.Errorf("output lacks %q:\n%s", want, errOut)
+	}
+	if read(t, dir, "CODEMAP.md") != "" {
+		t.Error("-require wrote the map despite a problem")
+	}
+}
+
+// TestRequirePassesThenWrites checks that with every description in place the map is written as usual, and
+// that -max-desc tightens the limit.
+func TestRequirePassesThenWrites(t *testing.T) {
+	dir := newRepo(t)
+	if code, errOut := invoke(dir, "-require"); code != exitOK {
+		t.Fatalf("code %d: %s", code, errOut)
+	}
+	if !strings.Contains(read(t, dir, "CODEMAP.md"), "`a.go`") {
+		t.Error("map was not written")
+	}
+	if code, errOut := invoke(dir, "-require", "-max-desc", "5"); code != exitDrift || !strings.Contains(errOut, "a.go: first sentence is 15 characters, over the limit of 5") {
+		t.Errorf("code %d: %s", code, errOut)
+	}
+	if code, _ := invoke(dir, "-require", "-max-desc", "0"); code != exitError {
+		t.Errorf("-max-desc 0: code %d, want %d", code, exitError)
+	}
+}
+
+// TestRequireCombinesWithCheck checks that -check -require reports the problem first and still checks otherwise.
+func TestRequireCombinesWithCheck(t *testing.T) {
+	dir := newRepo(t)
+	invoke(dir)
+	git(t, dir, "add", "CODEMAP.md")
+	if code, errOut := invoke(dir, "-check", "-require"); code != exitOK {
+		t.Fatalf("code %d: %s", code, errOut)
+	}
+	put(t, dir, "bad.sh", "echo hi\n")
+	git(t, dir, "add", "bad.sh")
+	if code, errOut := invoke(dir, "-check", "-require"); code != exitDrift || !strings.Contains(errOut, "bad.sh: no leading comment") {
+		t.Errorf("code %d: %s", code, errOut)
+	}
+}
